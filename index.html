@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Автопортрет из фигур — тест</title>
+<style>
+  :root{
+    --bg:#f4f1ea; --card:#fffdf8; --ink:#2b2b2b;
+    --accent:#3a6ea5; --accent2:#c76b4a; --line:#d9d2c5;
+    --circle:#e74c3c; --square:#f39c12; --triangle:#2ecc71; --stick:#3498db;
+    --ok:#2e7d4f; --warn:#b35c1e; --attn:#3a6ea5;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{
+    margin:0; font-family:Georgia,"Times New Roman",serif;
+    background:var(--bg); color:var(--ink); line-height:1.65;
+    padding:16px 12px 48px; overscroll-behavior:none;
+  }
+  .wrap{max-width:820px;margin:0 auto}
+  h1{font-size:clamp(22px,5.5vw,34px);margin:0 0 6px;text-align:center}
+  .sub{text-align:center;color:#6b6357;margin:0 0 16px;font-style:italic;font-size:clamp(14px,3.8vw,16px)}
+  .card{
+    background:var(--card); border:1px solid var(--line);
+    border-radius:14px; padding:14px;
+    box-shadow:0 2px 10px rgba(0,0,0,.05); margin-bottom:16px;
+  }
+
+  .mode{
+    display:flex; justify-content:center; margin:0 auto 10px;
+    border:2px solid var(--line); border-radius:10px; overflow:hidden;
+    width:100%; max-width:360px;
+  }
+  .mode button{
+    flex:1; font:600 14px Arial,sans-serif; padding:12px 8px; border:none;
+    background:#fff; color:#6b6357; cursor:pointer; transition:.15s;
+  }
+  .mode button.on{background:var(--accent);color:#fff}
+
+  /* инструменты — теперь перетаскиваемые «заготовки» */
+  .toolbar{
+    display:flex; gap:8px; justify-content:center; flex-wrap:wrap;
+    margin-bottom:10px;
+  }
+  .tool{
+    width:56px;height:56px; min-width:56px; border:2px solid var(--line); background:#fff;
+    border-radius:10px; cursor:grab; display:flex; align-items:center; justify-content:center;
+    transition:transform .12s, border-color .12s, background .12s;
+    touch-action:none; user-select:none;
+  }
+  .tool:hover{transform:translateY(-2px);border-color:var(--accent)}
+  .tool:active{cursor:grabbing}
+  .tool svg{width:32px;height:32px; pointer-events:none}
+  .tool.stick svg{width:28px;height:28px}
+  .tool-hint{
+    text-align:center; color:#6b6357; font-size:12px; margin:0 0 10px;
+  }
+  .tool-hint b{color:var(--accent)}
+
+  /* мини-палитра — только у выбранной фигуры */
+  .ctrl-bar{
+    display:none; gap:6px; justify-content:center; align-items:center;
+    margin-bottom:10px; flex-wrap:wrap;
+    padding:8px; background:#faf7f0; border:1px solid var(--line); border-radius:10px;
+  }
+  .ctrl-bar.show{display:flex}
+  .ctrl-bar button{
+    font:600 13px Arial,sans-serif; padding:8px 12px; border-radius:8px;
+    border:2px solid var(--line); background:#fff; color:var(--ink);
+    cursor:pointer; min-width:42px; min-height:42px;
+    display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  }
+  .ctrl-bar button:hover{border-color:var(--accent); background:#eaf1f9}
+  .ctrl-bar .mini-palette{display:flex; gap:5px; flex-wrap:wrap; justify-content:center; padding:0 4px}
+  .ctrl-bar .mini-palette .swatch{width:26px;height:26px; border-width:2px; box-shadow:0 0 0 1.5px var(--line)}
+  .ctrl-bar .sep{width:1px; height:28px; background:var(--line); margin:0 4px}
+  .ctrl-bar .outline-opt{
+    display:flex; gap:4px; align-items:center;
+  }
+  .ctrl-bar .outline-opt button.on{
+    background:var(--accent); color:#fff; border-color:var(--accent);
+  }
+
+  .swatch{
+    width:26px;height:26px; border-radius:50%; border:2px solid #fff;
+    box-shadow:0 0 0 1.5px var(--line); cursor:pointer; transition:transform .12s, box-shadow .12s;
+    padding:0;
+  }
+  .swatch:hover{transform:scale(1.1)}
+  .swatch.active{box-shadow:0 0 0 2px var(--accent); transform:scale(1.12)}
+  .swatch.white{box-shadow:0 0 0 1.5px #bbb}
+  .swatch.black{box-shadow:0 0 0 1.5px #333}
+
+  #canvas{
+    position:relative; width:100%; height:56vh; min-height:320px; max-height:520px;
+    background:
+      linear-gradient(#e9e3d6 1px, transparent 1px) 0 0/28px 28px,
+      linear-gradient(90deg,#e9e3d6 1px, transparent 1px) 0 0/28px 28px,
+      #fffdf8;
+    border:2px dashed var(--line); border-radius:12px; overflow:hidden;
+    touch-action:none;
+  }
+  #canvas.empty::after{
+    content:"Перетащите фигуру с панели сверху — это будет набросок. Потом выберите её и раскрасьте.";
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:#a89f8f; font-style:italic; font-size:13px; text-align:center; padding:20px;
+    pointer-events:none;
+  }
+  #canvas.drag-over{border-color:var(--accent); background-color:#f0f6fb}
+
+  .item{
+    position:absolute; cursor:grab; user-select:none;
+    filter:drop-shadow(0 2px 3px rgba(0,0,0,.15));
+    touch-action:none; padding:6px; margin:-6px;
+  }
+  .item:active{cursor:grabbing}
+  .item.selected{outline:2px dashed var(--accent); outline-offset:2px; border-radius:4px}
+  .item svg{display:block;width:100%;height:100%;pointer-events:none}
+  .item .del{
+    position:absolute; top:-2px; right:-2px; width:18px;height:18px;
+    border-radius:50%; background:#c0392b; color:#fff; border:none;
+    font:700 10px/1 Arial; cursor:pointer; display:none;
+    align-items:center; justify-content:center; padding:0;
+    box-shadow:0 1px 3px rgba(0,0,0,.3);
+  }
+  .item.selected .del{display:flex}
+  .item .rot-handle{
+    position:absolute; left:50%; bottom:-28px; transform:translateX(-50%);
+    width:22px;height:22px; border-radius:50%;
+    background:var(--accent); color:#fff; border:2px solid #fff;
+    box-shadow:0 1px 4px rgba(0,0,0,.3);
+    display:none; align-items:center; justify-content:center;
+    cursor:grab; font:700 11px/1 Arial;
+  }
+  .item.selected .rot-handle{display:flex}
+
+  .hint{text-align:center;color:#6b6357;font-size:12px;margin-top:10px; line-height:1.5}
+  .hint b{color:var(--accent)}
+
+  .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+  button.action{
+    font:600 16px/1 Arial,sans-serif; padding:15px 22px; border-radius:10px;
+    border:none; cursor:pointer; background:var(--accent); color:#fff;
+    transition:.15s; flex:1; min-width:130px; max-width:240px;
+  }
+  button.action:active{transform:scale(.97)}
+  button.action.ghost{background:transparent;color:var(--accent);border:2px solid var(--accent)}
+  button.action.ghost:active{background:#eaf1f9}
+
+  #result{display:none}
+  #result.show{display:block;animation:fade .4s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .bars{margin:14px 0}
+  .bar-row{margin:10px 0}
+  .bar-label{display:flex;justify-content:space-between;font:600 14px Arial,sans-serif;margin-bottom:4px}
+  .bar-track{height:14px;background:#ece7dc;border-radius:7px;overflow:hidden}
+  .bar-fill{height:100%;width:0;border-radius:7px;transition:width .8s ease}
+  .bar-fill.circle{background:var(--circle)}
+  .bar-fill.square{background:var(--square)}
+  .bar-fill.triangle{background:var(--triangle)}
+  .bar-fill.stick{background:var(--stick)}
+  .profile h3{margin:22px 0 8px;font-size:17px;border-bottom:1px solid var(--line);padding-bottom:4px}
+  .tag{display:inline-block;font:600 12px Arial,sans-serif;padding:4px 10px;
+    border-radius:20px;background:#ece7dc;margin:0 6px 6px 0}
+  .disclaimer{margin-top:20px;padding:12px 14px;border-left:4px solid var(--accent2);
+    background:#fbf3ee;font-size:13px;color:#6b4a3a;border-radius:0 8px 8px 0}
+  .fig{display:inline-flex;align-items:center;gap:5px;font:600 13px Arial,sans-serif}
+  .fig svg{width:18px;height:18px}
+  details{margin-top:10px}
+  summary{cursor:pointer;font:600 14px Arial,sans-serif;color:var(--accent)}
+  .color-note{
+    padding:10px 12px; border-radius:10px; margin:10px 0;
+    font:14px/1.5 Arial,sans-serif;
+  }
+  .color-note .dot{
+    display:inline-block; width:14px; height:14px; border-radius:50%;
+    vertical-align:-2px; margin-right:6px;
+  }
+
+  .deep{
+    margin:12px 0 18px; padding:14px 16px;
+    border-radius:12px; background:#faf7f0; border:1px solid var(--line);
+  }
+  .deep .row-block{margin:12px 0}
+  .deep .row-block:first-child{margin-top:0}
+  .deep .row-block:last-child{margin-bottom:0}
+  .deep .label{
+    display:inline-block; font:700 12px Arial,sans-serif; letter-spacing:.04em;
+    text-transform:uppercase; padding:2px 8px; border-radius:6px; margin-bottom:6px;
+  }
+  .deep .help .label{background:rgba(46,125,79,.15); color:var(--ok)}
+  .deep .hurt .label{background:rgba(179,92,30,.15); color:var(--warn)}
+  .deep .attn .label{background:rgba(58,110,165,.15); color:var(--attn)}
+  .deep ul{margin:6px 0 0; padding-left:20px}
+  .deep li{margin:4px 0}
+  .deep .attn ul{list-style:none; padding-left:0}
+  .deep .attn li{padding-left:22px; position:relative}
+  .deep .attn li::before{content:"?"; position:absolute; left:0; top:0;
+    font:700 13px Arial; color:var(--attn)}
+
+  .interplay{
+    margin:16px 0; padding:14px 16px; border-radius:12px;
+    background:#eef4fa; border:1px solid #cfe0ef;
+  }
+  .interplay h4{margin:0 0 8px; font-size:15px}
+  .interplay p{margin:6px 0}
+  .pair{margin:10px 0; padding:10px 12px; background:#fff; border-radius:10px; border:1px solid #dbe6f0}
+  .pair b{color:var(--accent)}
+
+  .summary-box{
+    margin:18px 0; padding:16px; border-radius:12px;
+    background:linear-gradient(135deg,#f0f6fb,#faf7f0);
+    border:1px solid var(--line);
+  }
+  .summary-box h3{margin-top:0}
+  .summary-box ul{margin:8px 0 0; padding-left:20px}
+  .summary-box li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Автопортрет из фигур</h1>
+  <p class="sub">Выложите человечка — и узнайте, что это говорит о вас.</p>
+
+  <div class="card">
+    <div class="mode" id="mode">
+      <button data-mode="solo" class="on">Я один(а)</button>
+      <button data-mode="duo">С кем-то</button>
+    </div>
+
+    <div class="toolbar" id="toolbar">
+      <button class="tool" data-type="circle" title="Круг — перетащите на холст">
+        <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="#e74c3c"/></svg>
+      </button>
+      <button class="tool" data-type="square" title="Квадрат — перетащите на холст">
+        <svg viewBox="0 0 40 40"><rect x="5" y="5" width="30" height="30" rx="2" fill="#f39c12"/></svg>
+      </button>
+      <button class="tool" data-type="triangle" title="Треугольник — перетащите на холст">
+        <svg viewBox="0 0 40 40"><polygon points="20,4 36,34 4,34" fill="#2ecc71"/></svg>
+      </button>
+      <button class="tool stick" data-type="stick" title="Линия — перетащите на холст">
+        <svg viewBox="0 0 40 40"><line x1="6" y1="34" x2="34" y2="6"
+          stroke="#3498db" stroke-width="5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <p class="tool-hint"><b>Перетащите</b> фигуру на холст — это набросок. Цвет и контур выберете позже, когда выберете фигуру.</p>
+
+    <!-- панель управления выбранной фигурой: цвет, контур, поворот, размер -->
+    <div class="ctrl-bar" id="ctrlBar">
+      <button id="rotLeft" title="Повернуть на 15° влево">↺ 15°</button>
+      <button id="rotRight" title="Повернуть на 15° вправо">↻ 15°</button>
+      <button id="sizeMinus" title="Уменьшить">−</button>
+      <button id="sizePlus" title="Увеличить">+</button>
+      <div class="sep"></div>
+      <div class="mini-palette" id="miniPalette">
+        <button class="swatch" data-color="#e74c3c" style="background:#e74c3c"></button>
+        <button class="swatch" data-color="#f39c12" style="background:#f39c12"></button>
+        <button class="swatch" data-color="#f1c40f" style="background:#f1c40f"></button>
+        <button class="swatch" data-color="#2ecc71" style="background:#2ecc71"></button>
+        <button class="swatch" data-color="#3498db" style="background:#3498db"></button>
+        <button class="swatch" data-color="#3a6ea5" style="background:#3a6ea5"></button>
+        <button class="swatch" data-color="#9b59b6" style="background:#9b59b6"></button>
+        <button class="swatch white" data-color="#ffffff" style="background:#ffffff"></button>
+        <button class="swatch black" data-color="#000000" style="background:#000000"></button>
+      </div>
+      <div class="sep"></div>
+      <div class="outline-opt" id="outlineOpt">
+        <button data-outline="0" class="on" title="Без контура">Без</button>
+        <button data-outline="2" title="Тонкий контур">Тонкий</button>
+        <button data-outline="4" title="Толстый контур">Толстый</button>
+      </div>
+      <div class="sep"></div>
+      <button id="dupBtn" title="Дублировать">⧉</button>
+      <button id="delBtn" title="Удалить" style="color:#c0392b">✕</button>
+    </div>
+
+    <div id="canvas" class="empty"></div>
+    <p class="hint">
+      <b>Тап</b> — выбрать · <b>перетаскивание</b> — перемещение · <b>ручка снизу</b> — поворот · <b>двумя пальцами</b> — размер и поворот
+    </p>
+
+    <div class="row">
+      <button class="action" id="showResult">Показать результат</button>
+      <button class="action ghost" id="reset">Сбросить</button>
+    </div>
+  </div>
+
+  <div class="card" id="result">
+    <h2 style="margin-top:0">Ваш профиль</h2>
+    <div id="modeNote" style="font-style:italic;color:#6b6357;margin-bottom:8px;font-size:14px"></div>
+    <div class="bars" id="bars"></div>
+    <div class="profile" id="profile"></div>
+    <div class="disclaimer">
+      <strong>Важно:</strong> это не психологический диагноз и не научно валидированный тест.
+      Это игра для саморефлексии — описания намеренно общие и не определяют вас как личность.
+    </div>
+    <details>
+      <summary>Что это за метод?</summary>
+      <p>Вариация проективных методик вроде «Конструктивного рисунка человека». Анализируется преобладание фигур:
+      круг — общительность и мягкость, квадрат — устойчивость и практичность, треугольник — целеустремлённость и лидерство,
+      линии — связи и опора. Цвет, контур и поворот добавляют нюансы, но научной валидности у таких интерпретаций почти нет.</p>
+    </details>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('canvas');
+  const toolbar = document.getElementById('toolbar');
+  const modeBox = document.getElementById('mode');
+  const ctrlBar = document.getElementById('ctrlBar');
+  const miniPalette = document.getElementById('miniPalette');
+  const outlineOpt = document.getElementById('outlineOpt');
+  let mode = 'solo';
+  let uid = 0;
+  let selected = null;
+
+  // ---- SVG с учётом цвета и контура ----
+  function svgFor(type, color, outline){
+    const c = color || '#e74c3c';
+    const ow = Number(outline) || 0;
+    const strokeAttr = ow > 0 ? `stroke="#000" stroke-width="${ow}"` : '';
+    switch(type){
+      case 'circle':
+        return `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="${c}" ${strokeAttr}/></svg>`;
+      case 'square':
+        return `<svg viewBox="0 0 40 40"><rect x="2" y="2" width="36" height="36" rx="2" fill="${c}" ${strokeAttr}/></svg>`;
+      case 'triangle':
+        return `<svg viewBox="0 0 40 40"><polygon points="20,2 38,37 2,37" fill="${c}" ${strokeAttr}/></svg>`;
+      case 'stick':
+        return `<svg viewBox="0 0 40 40"><line x1="4" y1="36" x2="36" y2="4"
+          stroke="${c}" stroke-width="${Math.max(5, ow+5)}" stroke-linecap="round"/></svg>`;
+    }
+  }
+
+  // ---- drag-and-drop с панели на холст ----
+  let dragTool = null;
+  let dragGhost = null;
+
+  toolbar.querySelectorAll('.tool').forEach(btn => {
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      dragTool = btn.dataset.type;
+      // создать «призрак» фигуры, который следует за курсором/пальцем
+      dragGhost = document.createElement('div');
+      dragGhost.style.position = 'fixed';
+      dragGhost.style.width = '64px';
+      dragGhost.style.height = '64px';
+      dragGhost.style.pointerEvents = 'none';
+      dragGhost.style.zIndex = 9999;
+      dragGhost.style.opacity = '0.85';
+      dragGhost.style.transform = 'translate(-50%, -50%)';
+      dragGhost.style.left = e.clientX + 'px';
+      dragGhost.style.top  = e.clientY + 'px';
+      dragGhost.innerHTML = svgFor(dragTool, defaultColor(dragTool), 0);
+      document.body.appendChild(dragGhost);
+      document.addEventListener('pointermove', onDragMove);
+      document.addEventListener('pointerup', onDragEnd);
+      document.addEventListener('pointercancel', onDragEnd);
+    });
+  });
+
+  function defaultColor(type){
+    return {circle:'#e74c3c', square:'#f39c12', triangle:'#2ecc71', stick:'#3498db'}[type] || '#e74c3c';
+  }
+
+  function onDragMove(e){
+    if(!dragGhost) return;
+    dragGhost.style.left = e.clientX + 'px';
+    dragGhost.style.top  = e.clientY + 'px';
+    const over = isOverCanvas(e.clientX, e.clientY);
+    canvas.classList.toggle('drag-over', over);
+  }
+
+  function onDragEnd(e){
+    if(!dragGhost) return;
+    const over = isOverCanvas(e.clientX, e.clientY);
+    if(over && dragTool){
+      const r = canvas.getBoundingClientRect();
+      addShape(dragTool, e.clientX - r.left, e.clientY - r.top, defaultColor(dragTool));
+    }
+    dragGhost.remove();
+    dragGhost = null;
+    dragTool = null;
+    canvas.classList.remove('drag-over');
+    document.removeEventListener('pointermove', onDragMove);
+    document.removeEventListener('pointerup', onDragEnd);
+    document.removeEventListener('pointercancel', onDragEnd);
+  }
+
+  function isOverCanvas(x, y){
+    const r = canvas.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+
+  // ---- выбор / снятие ----
+  function select(el){
+    if(selected === el) return;
+    deselect();
+    selected = el;
+    el.classList.add('selected');
+    el.style.zIndex = ++uid;
+    ctrlBar.classList.add('show');
+    const c = el.dataset.color;
+    miniPalette.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.color === c));
+    // подсветить активный контур
+    const ow = Number(el.dataset.outline) || 0;
+    outlineOpt.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.outline) === ow));
+  }
+  function deselect(){
+    if(selected){ selected.classList.remove('selected'); selected = null; }
+    ctrlBar.classList.remove('show');
+  }
+
+  // ---- перекраска выбранной ----
+  miniPalette.addEventListener('click', e => {
+    const sw = e.target.closest('.swatch');
+    if(!sw || !selected) return;
+    selected.dataset.color = sw.dataset.color;
+    redraw(selected);
+    miniPalette.querySelectorAll('.swatch').forEach(s =>
+      s.classList.toggle('active', s.dataset.color === sw.dataset.color));
+  });
+
+  // ---- контур выбранной ----
+  outlineOpt.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if(!btn || !selected) return;
+    selected.dataset.outline = btn.dataset.outline;
+    redraw(selected);
+    outlineOpt.querySelectorAll('button').forEach(b =>
+      b.classList.toggle('on', b === btn));
+  });
+
+  function redraw(el){
+    const t = el.dataset.type;
+    const color = el.dataset.color || defaultColor(t);
+    const outline = el.dataset.outline || 0;
+    el.innerHTML = svgFor(t, color, outline) +
+      `<button class="del" title="Удалить">✕</button>
+       <div class="rot-handle" title="Потяните для поворота">↻</div>`;
+    bindChildren(el);
+  }
+
+  function bindChildren(el){
+    el.querySelector('.del').addEventListener('click', ev => {
+      ev.stopPropagation();
+      deselect();
+      el.remove();
+      if(!canvas.querySelector('.item')) canvas.classList.add('empty');
+    });
+    const rh = el.querySelector('.rot-handle');
+    if(rh) rh.addEventListener('pointerdown', startRotate);
+  }
+
+  // ---- добавление ----
+  function addShape(type, x, y, color){
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.dataset.type = type;
+    el.dataset.color = color || defaultColor(type);
+    el.dataset.outline = 0;
+    el.dataset.id = ++uid;
+    el.dataset.rotation = 0;
+    const base = 64;
+    el.dataset.size = base;
+    el.style.width = base + 'px';
+    el.style.height = base + 'px';
+    el.style.left = Math.max(0, x - base/2) + 'px';
+    el.style.top  = Math.max(0, y - base/2) + 'px';
+    el.style.transform = 'rotate(0deg)';
+    el.innerHTML = svgFor(type, el.dataset.color, 0) +
+      `<button class="del" title="Удалить">✕</button>
+       <div class="rot-handle" title="Потяните для поворота">↻</div>`;
+    canvas.appendChild(el);
+    canvas.classList.remove('empty');
+    bindChildren(el);
+    makeInteractive(el);
+    select(el);
+    return el;
+  }
+
+  // ---- ручка поворота ----
+  let rotating = false, rotStartAngle = 0, rotStartVal = 0, rotEl = null;
+  function startRotate(e){
+    e.stopPropagation();
+    e.preventDefault();
+    rotEl = e.currentTarget.closest('.item');
+    const rect = rotEl.getBoundingClientRect();
+    const cx = rect.left + rect.width/2;
+    const cy = rect.top + rect.height/2;
+    rotStartAngle = Math.atan2(e.clientY - cy, e.clientX - cx) * 180/Math.PI;
+    rotStartVal = parseFloat(rotEl.dataset.rotation) || 0;
+    rotating = true;
+    document.addEventListener('pointermove', onRotate);
+    document.addEventListener('pointerup', stopRotate);
+    document.addEventListener('pointercancel', stopRotate);
+  }
+  function onRotate(e){
+    if(!rotating || !rotEl) return;
+    const rect = rotEl.getBoundingClientRect();
+    const cx = rect.left + rect.width/2;
+    const cy = rect.top + rect.height/2;
+    const angle = Math.atan2(e.clientY - cy, e.clientX - cx) * 180/Math.PI;
+    let rot = rotStartVal + (angle - rotStartAngle);
+    if(e.shiftKey) rot = Math.round(rot/15)*15;
+    rotEl.dataset.rotation = rot;
+    rotEl.style.transform = `rotate(${rot}deg)`;
+  }
+  function stopRotate(){
+    rotating = false; rotEl = null;
+    document.removeEventListener('pointermove', onRotate);
+    document.removeEventListener('pointerup', stopRotate);
+    document.removeEventListener('pointercancel', stopRotate);
+  }
+
+  // ---- кнопки панели ----
+  document.getElementById('rotLeft').addEventListener('click', () => {
+    if(!selected) return;
+    let r = (parseFloat(selected.dataset.rotation) || 0) - 15;
+    selected.dataset.rotation = r;
+    selected.style.transform = `rotate(${r}deg)`;
+  });
+  document.getElementById('rotRight').addEventListener('click', () => {
+    if(!selected) return;
+    let r = (parseFloat(selected.dataset.rotation) || 0) + 15;
+    selected.dataset.rotation = r;
+    selected.style.transform = `rotate(${r}deg)`;
+  });
+  document.getElementById('sizeMinus').addEventListener('click', () => resizeSel(-8));
+  document.getElementById('sizePlus').addEventListener('click', () => resizeSel(8));
+  function resizeSel(d){
+    if(!selected) return;
+    let s = (parseFloat(selected.dataset.size) || 64) + d;
+    s = Math.min(180, Math.max(24, s));
+    selected.dataset.size = s;
+    selected.style.width = s + 'px';
+    selected.style.height = s + 'px';
+  }
+  document.getElementById('dupBtn').addEventListener('click', () => {
+    if(!selected) return;
+    const r = selected.getBoundingClientRect();
+    const cr = canvas.getBoundingClientRect();
+    addShape(selected.dataset.type, r.left - cr.left + 20, r.top - cr.top + 20, selected.dataset.color);
+  });
+  document.getElementById('delBtn').addEventListener('click', () => {
+    if(!selected) return;
+    const el = selected;
+    deselect();
+    el.remove();
+    if(!canvas.querySelector('.item')) canvas.classList.add('empty');
+  });
+
+  // ---- перетаскивание и мультитач на холсте ----
+  function makeInteractive(el){
+    let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    let initialDist = 0, initialSize = 0, initialAngle = 0, initialRotation = 0;
+    let pinchActive = false;
+
+    el.addEventListener('pointerdown', e => {
+      if(e.target.closest('.del') || e.target.closest('.rot-handle')) return;
+      select(el);
+      if(e.pointerType === 'touch' && !e.isPrimary) return;
+      dragging = true; pinchActive = false;
+      sx = e.clientX; sy = e.clientY;
+      ox = parseFloat(el.style.left); oy = parseFloat(el.style.top);
+      try{ el.setPointerCapture(e.pointerId); }catch(_){}
+    });
+
+    el.addEventListener('pointermove', e => {
+      if(!dragging || pinchActive) return;
+      const nx = ox + (e.clientX - sx);
+      const ny = oy + (e.clientY - sy);
+      const maxX = canvas.clientWidth - el.offsetWidth;
+      const maxY = canvas.clientHeight - el.offsetHeight;
+      el.style.left = Math.min(Math.max(0, nx), Math.max(0,maxX)) + 'px';
+      el.style.top  = Math.min(Math.max(0, ny), Math.max(0,maxY)) + 'px';
+    });
+
+    el.addEventListener('pointerup', e => {
+      dragging = false;
+      try{ el.releasePointerCapture(e.pointerId); }catch(_){}
+    });
+    el.addEventListener('pointercancel', () => { dragging = false; pinchActive = false; });
+
+    el.addEventListener('touchstart', e => {
+      if(e.touches.length === 2){
+        pinchActive = true; dragging = false;
+        const [a,b] = e.touches;
+        initialDist = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+        initialSize = parseFloat(el.dataset.size) || 64;
+        initialRotation = parseFloat(el.dataset.rotation) || 0;
+        initialAngle = Math.atan2(b.clientY-a.clientY, b.clientX-a.clientX) * 180/Math.PI;
+      }
+    }, {passive:true});
+
+    el.addEventListener('touchmove', e => {
+      if(e.touches.length === 2 && pinchActive){
+        e.preventDefault();
+        const [a,b] = e.touches;
+        const dist = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+        const angle = Math.atan2(b.clientY-a.clientY, b.clientX-a.clientX) * 180/Math.PI;
+        let s = initialSize * (dist / initialDist);
+        s = Math.min(180, Math.max(24, s));
+        el.dataset.size = s;
+        el.style.width = s + 'px';
+        el.style.height = s + 'px';
+        let rot = initialRotation + (angle - initialAngle);
+        el.dataset.rotation = rot;
+        el.style.transform = `rotate(${rot}deg)`;
+      }
+    }, {passive:false});
+
+    el.addEventListener('touchend', e => {
+      if(e.touches.length < 2) pinchActive = false;
+    });
+
+    el.addEventListener('wheel', e => {
+      e.preventDefault();
+      if(e.shiftKey){
+        let rot = (parseFloat(el.dataset.rotation) || 0) + (e.deltaY < 0 ? 15 : -15);
+        el.dataset.rotation = rot;
+        el.style.transform = `rotate(${rot}deg)`;
+      } else {
+        let s = parseFloat(el.dataset.size) || 64;
+        s += (e.deltaY < 0 ? 6 : -6);
+        s = Math.min(180, Math.max(24, s));
+        el.dataset.size = s;
+        el.style.width = s + 'px';
+        el.style.height = s + 'px';
+      }
+    }, {passive:false});
+  }
+
+  document.addEventListener('pointerdown', e => {
+    if(!e.target.closest('.item') && !e.target.closest('#ctrlBar') && !e.target.closest('.tool')) deselect();
+  });
+
+  document.getElementById('reset').addEventListener('click', () => {
+    canvas.innerHTML = '';
+    canvas.classList.add('empty');
+    deselect();
+    document.getElementById('result').classList.remove('show');
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+
+  // ---- подсчёт ----
+  function count(){
+    const c = {circle:0, square:0, triangle:0, stick:0};
+    const colors = {};
+    const rotations = {triangle:[], stick:[]};
+    const outlines = {none:0, thin:0, thick:0};
+    canvas.querySelectorAll('.item').forEach(el => {
+      const t = el.dataset.type;
+      if(t in c) c[t]++;
+      const col = el.dataset.color || defaultColor(t);
+      colors[col] = (colors[col] || 0) + 1;
+      if(rotations[t]) rotations[t].push(parseFloat(el.dataset.rotation) || 0);
+      const ow = Number(el.dataset.outline) || 0;
+      if(ow === 0) outlines.none++;
+      else if(ow <= 2) outlines.thin++;
+      else outlines.thick++;
+    });
+    return {c, colors, rotations, outlines};
+  }
+
+  document.getElementById('showResult').addEventListener('click', () => {
+    const data = count();
+    const total = data.c.circle + data.c.square + data.c.triangle + data.c.stick;
+    if(total === 0){ alert('Сначала перетащите хотя бы одну фигуру на холст.'); return; }
+    render(data, total);
+    const box = document.getElementById('result');
+    box.classList.add('show');
+    box.scrollIntoView({behavior:'smooth', block:'start'});
+  });
+
+  const pct = (n,t) => Math.round(n/t*100);
+
+  const colorNames = {
+    '#e74c3c':'Красный','#f39c12':'Оранжевый','#f1c40f':'Жёлтый',
+    '#2ecc71':'Зелёный','#3498db':'Голубой','#3a6ea5':'Синий',
+    '#9b59b6':'Фиолетовый','#ffffff':'Белый','#000000':'Чёрный'
+  };
+
+  const shapeDeep = {
+    circle: {
+      name:'Круг',
+      essence:'Ориентация на людей, эмоциональный контакт, готовность слышать и сглаживать.',
+      strengths:[
+        'Вы легко устанавливаете контакт и считываете настроение других.',
+        'Умеете создавать атмосферу, в которой людям спокойно.',
+        'Хорошо работаете в команде, где важны отношения, а не только результат.'
+      ],
+      help:[
+        'В ролях, где нужны эмпатия, переговоры, поддержка, наставничество, клиентская работа.',
+        'В конфликтах — как «переводчик» между сторонами.',
+        'В задачах, где важно удержать людей и снизить напряжение.'
+      ],
+      hurt:[
+        'Риск брать на себя чужие эмоции и выгорать.',
+        'Трудно говорить «нет» — можно соглашаться в ущерб себе.',
+        'В жёстких средах (быстрые решения, конкуренция) вас могут воспринимать как «мягкого».',
+        'Склонность откладывать неприятный разговор ради сохранения мира.'
+      ],
+      attn:[
+        'Где заканчивается моя забота и начинается ответственность другого?',
+        'В каких ситуациях я соглашаюсь, хотя на самом деле не хочу?',
+        'Что я теряю, когда избегаю конфликта?',
+        'Есть ли у меня время и пространство только для себя?'
+      ]
+    },
+    square: {
+      name:'Квадрат',
+      essence:'Устойчивость, структура, надёжность, ориентация на правила и порядок.',
+      strengths:[
+        'Вы доводите дела до конца и держите слово.',
+        'Умеете организовывать процесс и делать его предсказуемым.',
+        'На вас можно положиться в сложных и долгих проектах.'
+      ],
+      help:[
+        'В задачах, где нужны дисциплина, планирование, контроль качества, финансы, администрирование.',
+        'В кризисах — как «стабилизатор», который возвращает систему в норму.',
+        'В ролях, где важна точность и соблюдение договорённостей.'
+      ],
+      hurt:[
+        'Риск цепляться за план, когда обстоятельства изменились.',
+        'Трудно принимать неопределённость и «неидеальные» решения.',
+        'Можете казаться жёстким или придирчивым к тем, кто работает иначе.',
+        'Склонность откладывать старт, пока не будет «всех данных».'
+      ],
+      attn:[
+        'Что произойдёт, если я сделаю на 80% вместо 100%?',
+        'Где мой план перестаёт служить мне и начинает мной управлять?',
+        'Как я реагирую, когда другие нарушают мои правила?',
+        'Есть ли в моей жизни место для спонтанности и отдыха?'
+      ]
+    },
+    triangle: {
+      name:'Треугольник',
+      essence:'Целеустремлённость, энергия, воля, склонность вести и добиваться.',
+      strengths:[
+        'Вы быстро принимаете решения и берёте ответственность.',
+        'Умеете видеть цель и двигать к ней других.',
+        'В сложных ситуациях не теряетесь и действуете.'
+      ],
+      help:[
+        'В ролях, где нужны лидерство, запуск нового, преодоление сопротивления, продажи, управление.',
+        'В кризисах — как «локомотив», который вытаскивает команду.',
+        'В задачах с высокой неопределённостью, где важен темп.'
+      ],
+      hurt:[
+        'Риск давить на людей и не замечать их состояние.',
+        'Трудно замедляться, делегировать и слушать.',
+        'Можете восприниматься как конкурентный или резкий.',
+        'Склонность измерять всё результатом и обесценивать процесс.'
+      ],
+      attn:[
+        'Кого я «переехал» по пути к цели?',
+        'Что я чувствую, когда результат не достигается сразу?',
+        'Умею ли я проигрывать и восстанавливаться?',
+        'Есть ли рядом люди, с которыми можно быть не сильным?'
+      ]
+    },
+    stick: {
+      name:'Линия',
+      essence:'Связи, опора, каркас, границы, структура отношений.',
+      strengths:[
+        'Вы видите, как связаны вещи и люди, и умеете выстраивать опору.',
+        'Цените ясные договорённости и границы.',
+        'Можете быть «несущей конструкцией» для других.'
+      ],
+      help:[
+        'В ролях, где нужны координация, связи, посредничество, выстраивание процессов.',
+        'В командах — как человек, который соединяет части и удерживает целое.',
+        'В задачах, где важны правила взаимодействия и договорённости.'
+      ],
+      hurt:[
+        'Риск держать слишком много на себе и не просить помощи.',
+        'Трудно отпускать контроль над связями и отношениями.',
+        'Можете жёстко реагировать на нарушение границ.',
+        'Склонность к «каркасной» жизни в ущерб спонтанности.'
+      ],
+      attn:[
+        'Что будет, если я не буду держать всё вместе?',
+        'Кому я доверяю настолько, чтобы опереться?',
+        'Где мои границы нарушаются — и как я об этом говорю?',
+        'Есть ли в моей жизни место, где не нужно быть опорой?'
+      ]
+    }
+  };
+
+  const colorDeep = {
+    '#e74c3c': {
+      name:'Красный', essence:'Энергия, страсть, действие.',
+      help:'Помогает быстро включаться, брать инициативу, выдерживать напряжение и вести за собой.',
+      hurt:'Может вести к импульсивности, конфликтности, выгоранию и ощущению «всё или ничего».',
+      attn:'Где я действую на импульсе, а где стоит сделать паузу? Как я восстанавливаюсь после напряжения?'
+    },
+    '#f39c12': {
+      name:'Оранжевый', essence:'Тепло, общительность, радость контакта.',
+      help:'Помогает создавать связи, вдохновлять, делать среду живой и привлекательной.',
+      hurt:'Риск распыляться, избегать скучных, но важных задач, зависеть от внешнего отклика.',
+      attn:'Какие задачи я откладываю, потому что они «не вдохновляют»? Где мне нужно одобрение других?'
+    },
+    '#f1c40f': {
+      name:'Жёлтый', essence:'Оптимизм, витальность, ясность мысли.',
+      help:'Помогает видеть возможности, заряжать других, находить нестандартные ходы.',
+      hurt:'Может мешать серьёзности, доведению до конца и выдерживанию рутины.',
+      attn:'Что я начинаю, но не заканчиваю? Где мне не хватает терпения?'
+    },
+    '#2ecc71': {
+      name:'Зелёный', essence:'Рост, гармония, баланс.',
+      help:'Помогает сохранять устойчивость, развивать других, выстраивать долгие отношения.',
+      hurt:'Риск избегать конфликтов, соглашаться, откладывать неприятные решения.',
+      attn:'Где я соглашаюсь, хотя не хочу? Какой конфликт я откладываю ради мира?'
+    },
+    '#3498db': {
+      name:'Голубой', essence:'Ясность, спокойствие, диалог.',
+      help:'Помогает объяснять, слышать, сохранять ясность в сложных ситуациях.',
+      hurt:'Может вести к дистанцированию, анализу вместо действия, избеганию эмоций.',
+      attn:'Где я анализирую вместо того, чтобы действовать? Что я не говорю, чтобы «не накалять»?'
+    },
+    '#3a6ea5': {
+      name:'Синий', essence:'Глубина, разум, устойчивость.',
+      help:'Помогает держать фокус, видеть систему, сохранять спокойствие под давлением.',
+      hurt:'Риск быть слишком закрытым, контролировать эмоции, казаться холодным.',
+      attn:'Какие чувства я не показываю? Где моя сдержанность мешает близости?'
+    },
+    '#9b59b6': {
+      name:'Фиолетовый', essence:'Творчество, интуиция, внутренняя сложность.',
+      help:'Помогает видеть неочевидное, создавать новое, чувствовать глубину.',
+      hurt:'Риск уходить в фантазии, быть непонятым, отдаляться от практики.',
+      attn:'Как я воплощаю свои идеи? Где я чувствую себя непонятым — и что могу с этим сделать?'
+    },
+    '#ffffff': {
+      name:'Белый', essence:'Чистота, простота, открытость, иногда — желание быть незаметным.',
+      help:'Помогает начинать с чистого листа, видеть суть, не цепляться за лишнее.',
+      hurt:'Может отражать избегание, стремление «исчезнуть», трудность заявить о себе.',
+      attn:'Где я хочу быть незаметным? Что я боюсь показать?'
+    },
+    '#000000': {
+      name:'Чёрный', essence:'Серьёзность, границы, сила, иногда — закрытость.',
+      help:'Помогает держать границы, быть устойчивым, не распыляться на лишнее.',
+      hurt:'Риск изоляции, жёсткости, трудности впускать людей и просить помощи.',
+      attn:'Что я защищаю своей закрытостью? Кому я могу доверять?'
+    }
+  };
+
+  // ---- интерпретация контура ----
+  const outlineDeep = {
+    none: {
+      label:'Без контура',
+      help:'Фигуры «мягкие», без жёстких границ — вы, скорее всего, открыты, гибки, легко подстраиваетесь.',
+      hurt:'Может читаться как нежелание обозначать границы, размытость приоритетов.',
+      attn:'Где мне стоит провести более чёткую линию — в отношениях, в работе, в личных границах?'
+    },
+    thin: {
+      label:'Тонкий контур',
+      help:'Есть граница, но она не давит: вы умеете обозначать себя и при этом оставаться гибким.',
+      hurt:'Иногда такая граница может быть недостаточно заметной для других — вас могут «не услышать».',
+      attn:'Достаточно ли ясно я говорю о своих границах, или жду, что их заметят сами?'
+    },
+    thick: {
+      label:'Толстый контур',
+      help:'Ясные, жёсткие границы, сильное ощущение себя, готовность защищать своё.',
+      hurt:'Риск закрытости, обороны, трудности впускать людей и просить помощи.',
+      attn:'Что я защищаю такой толстой границей? Кому и где я могу её немного приоткрыть?'
+    }
+  };
+
+  function render(data, total){
+    const {c, colors, rotations, outlines} = data;
+
+    const bars = document.getElementById('bars');
+    bars.innerHTML = '';
+    const order = ['circle','square','triangle','stick'];
+    const names = {circle:'Круги', square:'Квадраты', triangle:'Треугольники', stick:'Линии'};
+    order.forEach(t => {
+      const p = pct(c[t], total);
+      const row = document.createElement('div');
+      row.className = 'bar-row';
+      row.innerHTML = `
+        <div class="bar-label"><span>${names[t]}</span><span>${p}%</span></div>
+        <div class="bar-track"><div class="bar-fill ${t}" data-w="${p}"></div></div>`;
+      bars.appendChild(row);
+    });
+    requestAnimationFrame(() => {
+      bars.querySelectorAll('.bar-fill').forEach(el => el.style.width = el.dataset.w + '%');
+    });
+
+    let dominant = 'circle';
+    order.forEach(t => { if(c[t] > c[dominant]) dominant = t; });
+    const maxP = Math.max(...order.map(t => pct(c[t], total)));
+    const balanced = maxP <= 35;
+
+    let html = '';
+
+    html += `<h3>Как читать результат</h3>
+      <p>Ниже — не «приговор», а оптика. Мы разберём, <b>что в вашем рисунке есть</b>, <b>где это помогает</b>,
+      <b>где может мешать</b> и <b>на какие вопросы стоит обратить внимание</b>. Берите то, что отзывается.</p>`;
+
+    if(balanced){
+      html += `<h3>Сбалансированный профиль</h3>
+      <p>Ни одна фигура сильно не преобладает — вы гибко сочетаете общительность, практичность, целеустремлённость и опору на связи.
+      Это даёт адаптивность, но иногда может означать, что вы <b>долго выбираете</b>, на что опереться, и распыляетесь.
+      Вопрос для рефлексии: <b>какая из сторон вам сейчас нужнее остальных?</b></p>`;
+    } else {
+      const d = shapeDeep[dominant];
+      html += `<h3>Ведущая фигура: ${d.name}</h3>
+      <p><i>${d.essence}</i></p>`;
+      html += `<div class="deep">
+        <div class="row-block">
+          <span class="label" style="background:#ece7dc;color:var(--ink)">Сильные стороны</span>
+          <ul>${d.strengths.map(x=>`<li>${x}</li>`).join('')}</ul>
+        </div>
+        <div class="row-block help">
+          <span class="label">Помогает</span>
+          <ul>${d.help.map(x=>`<li>${x}</li>`).join('')}</ul>
+        </div>
+        <div class="row-block hurt">
+          <span class="label">Может помешать</span>
+          <ul>${d.hurt.map(x=>`<li>${x}</li>`).join('')}</ul>
+        </div>
+        <div class="row-block attn">
+          <span class="label">На что обратить внимание</span>
+          <ul>${d.attn.map(x=>`<li>${x}</li>`).join('')}</ul>
+        </div>
+      </div>`;
+    }
+
+    const others = order.filter(t => t !== dominant && pct(c[t],total) >= 20);
+    if(others.length && !balanced){
+      html += `<h3>Что добавляют другие фигуры</h3>`;
+      others.forEach(t => {
+        const d = shapeDeep[t];
+        html += `<p><span class="tag">${d.name}: ${pct(c[t],total)}%</span> ${d.essence}
+        <br><b>Помогает:</b> ${d.help[0]}
+        <br><b>Может мешать:</b> ${d.hurt[0]}</p>`;
+      });
+    }
+
+    // ---- контур ----
+    const outlineTotal = outlines.none + outlines.thin + outlines.thick;
+    if(outlineTotal > 0){
+      let mainOutline = 'none';
+      if(outlines.thin > outlines[mainOutline]) mainOutline = 'thin';
+      if(outlines.thick > outlines[mainOutline]) mainOutline = 'thick';
+      const od = outlineDeep[mainOutline];
+      html += `<h3>Контур фигур</h3>
+        <p>Большинство фигур — <b>${od.label.toLowerCase()}</b> (${pct(outlines[mainOutline], total)}%).</p>
+        <div class="deep">
+          <div class="row-block help">
+            <span class="label">Помогает</span>
+            <p style="margin:4px 0">${od.help}</p>
+          </div>
+          <div class="row-block hurt">
+            <span class="label">Может помешать</span>
+            <p style="margin:4px 0">${od.hurt}</p>
+          </div>
+          <div class="row-block attn">
+            <span class="label">На что обратить внимание</span>
+            <p style="margin:4px 0">${od.attn}</p>
+          </div>
+        </div>`;
+    }
+
+    // ---- цвета ----
+    html += `<h3>Цветовая палитра: что она добавляет</h3>`;
+    const colorEntries = Object.entries(colors).sort((a,b) => b[1]-a[1]);
+    colorEntries.forEach(([col, n]) => {
+      const p = pct(n, total);
+      const deep = colorDeep[col] || {name:col, essence:'', help:'', hurt:'', attn:''};
+      const isWhite = col.toLowerCase() === '#ffffff';
+      html += `<div class="color-note" style="background:${hexToRgba(col,0.10)}; ${isWhite?'border:1px solid #ddd':''}">
+        <span class="dot" style="background:${col}; ${isWhite?'border:1px solid #bbb':''}"></span>
+        <b>${deep.name}</b> — ${p}% (${n} шт.) · <i>${deep.essence}</i>
+      </div>`;
+      if(p >= 20){
+        html += `<div class="deep">
+          <div class="row-block help">
+            <span class="label">Помогает</span>
+            <p style="margin:4px 0">${deep.help}</p>
+          </div>
+          <div class="row-block hurt">
+            <span class="label">Может помешать</span>
+            <p style="margin:4px 0">${deep.hurt}</p>
+          </div>
+          <div class="row-block attn">
+            <span class="label">Вопрос для рефлексии</span>
+            <p style="margin:4px 0">${deep.attn}</p>
+          </div>
+        </div>`;
+      }
+    });
+    if(colorEntries.length){
+      const [mainCol, mainN] = colorEntries[0];
+      const mainP = pct(mainN, total);
+      if(mainP >= 50){
+        const dm = colorDeep[mainCol] || {};
+        html += `<p><b>Доминирующий цвет — ${dm.name||mainCol}.</b> Он задаёт тон: ${dm.essence||''}.
+        Обратите внимание, не слишком ли вы застряли в этом способе быть — и есть ли место для других состояний.</p>`;
+      } else {
+        html += `<p><b>Цвета распределены достаточно равномерно</b> — вы легко переключаетесь между разными эмоциональными состояниями.
+        Плюс — гибкость; возможный минус — сложность выбрать «главное» и удержать фокус.</p>`;
+      }
+    }
+
+    // ---- повороты ----
+    let rotHtml = '', hasRot = false;
+    ['triangle','stick'].forEach(t => {
+      const arr = rotations[t] || [];
+      if(!arr.length) return;
+      const tilted = arr.filter(r => Math.abs(normalizeDeg(r)) > 15);
+      if(tilted.length){
+        hasRot = true;
+        rotHtml += `<p>У вас <b>${tilted.length}</b> из ${arr.length} ${t==='triangle'?'треугольников':'линий'} заметно повёрнуты (>15°).</p>`;
+      }
+    });
+    if(hasRot){
+      html += `<h3>Поворот фигур</h3>
+        <div class="deep">
+          <div class="row-block help">
+            <span class="label">Помогает</span>
+            <p style="margin:4px 0">Видеть ситуацию под другим углом, находить нестандартные решения, не застревать в шаблоне.</p>
+          </div>
+          <div class="row-block hurt">
+            <span class="label">Может помешать</span>
+            <p style="margin:4px 0">Давать другим ощущение непредсказуемости; трудно выстраивать долгие договорённости, если «угол зрения» часто меняется.</p>
+          </div>
+          <div class="row-block attn">
+            <span class="label">На что обратить внимание</span>
+            <ul>
+              <li>Где моя гибкость помогает, а где я просто избегаю обязательств?</li>
+              <li>Что для меня остаётся неизменным, какие бы углы я ни пробовал?</li>
+            </ul>
+          </div>
+        </div>`;
+    } else if((rotations.triangle&&rotations.triangle.length)||(rotations.stick&&rotations.stick.length)){
+      html += `<h3>Поворот фигур</h3>
+        <div class="deep">
+          <div class="row-block help">
+            <span class="label">Помогает</span>
+            <p style="margin:4px 0">Устойчивость, прямолинейность, предсказуемость — на вас можно положиться.</p>
+          </div>
+          <div class="row-block hurt">
+            <span class="label">Может помешать</span>
+            <p style="margin:4px 0">Ригидность: трудно менять курс, даже когда обстоятельства требуют другого.</p>
+          </div>
+          <div class="row-block attn">
+            <span class="label">На что обратить внимание</span>
+            <p style="margin:4px 0">В каких ситуациях мне стоит сознательно «повернуть» взгляд, даже если текущий кажется правильным?</p>
+          </div>
+        </div>`;
+    }
+
+    // ---- сочетание фигур ----
+    if(!balanced){
+      const pairs = [];
+      const d = shapeDeep[dominant];
+      others.forEach(t => {
+        const o = shapeDeep[t];
+        pairs.push({
+          title:`${d.name} + ${o.name}`,
+          text:`Сильная сторона: ${d.strengths[0]} А ${o.name.toLowerCase()} добавляет: ${o.help[0]}
+          <br><b>Возможный конфликт:</b> ${d.hurt[0]} и одновременно ${o.hurt[0]}`
+        });
+      });
+      if(pairs.length){
+        html += `<h3>Как фигуры сочетаются</h3><div class="interplay">`;
+        pairs.forEach(p => {
+          html += `<div class="pair"><b>${p.title}</b><p>${p.text}</p></div>`;
+        });
+        html += `</div>`;
+      }
+    }
+
+    // ---- контекст ----
+    let modeHtml = '';
+    if(mode === 'solo'){
+      modeHtml = `<h3>Контекст: вы один(а)</h3>
+      <div class="deep">
+        <p>Вы составляли автопортрет «для себя». Такой рисунок чаще отражает <b>внутренний образ Я</b> — каким вы себя чувствуете наедине с собой.</p>
+        <div class="row-block attn">
+          <span class="label">Вопросы к себе</span>
+          <ul>
+            <li>Насколько этот образ совпадает с тем, каким меня видят другие?</li>
+            <li>Что в этом образе я прячу от окружающих?</li>
+            <li>Что бы я хотел(а) в нём изменить — и что для этого нужно?</li>
+          </ul>
+        </div>
+      </div>`;
+      document.getElementById('modeNote').textContent = 'Режим: «Я один(а)» — интерпретация про внутренний образ себя.';
+    } else {
+      modeHtml = `<h3>Контекст: вы с кем-то</h3>
+      <div class="deep">
+        <p>Вы составляли автопортрет «с кем-то». Такой рисунок чаще отражает <b>социальное Я</b> — каким вы предстаёте рядом с другим человеком.</p>
+        <div class="row-block attn">
+          <span class="label">Вопросы к себе</span>
+          <ul>
+            <li>Насколько этот образ — «я настоящий» или «я удобный»?</li>
+            <li>Где я подстраиваюсь, а где остаюсь собой?</li>
+            <li>Что я хочу, чтобы другой человек увидел во мне?</li>
+          </ul>
+        </div>
+      </div>`;
+      document.getElementById('modeNote').textContent = 'Режим: «С кем-то» — интерпретация про социальное Я и отношения.';
+    }
+    html += modeHtml;
+
+    // ---- сводка ----
+    const summary = [];
+    if(!balanced) summary.push(`Ваша сильная опора — <b>${shapeDeep[dominant].name.toLowerCase()}</b>: ${shapeDeep[dominant].strengths[0]}`);
+    else summary.push('Ваша сильная сторона — <b>гибкость и баланс</b> между разными способами быть.');
+    if(colorEntries.length){
+      const dm = colorDeep[colorEntries[0][0]];
+      if(dm) summary.push(`Эмоциональный фон — <b>${dm.name.toLowerCase()}</b>: ${dm.essence}`);
+    }
+    if(outlineTotal > 0){
+      let mainOutline = 'none';
+      if(outlines.thin > outlines[mainOutline]) mainOutline = 'thin';
+      if(outlines.thick > outlines[mainOutline]) mainOutline = 'thick';
+      summary.push(`Границы — <b>${outlineDeep[mainOutline].label.toLowerCase()}</b>: ${outlineDeep[mainOutline].help}`);
+    }
+    if(hasRot) summary.push('Вы <b>не боитесь менять угол зрения</b> — это ресурс, если не превращается в избегание обязательств.');
+    else if((rotations.triangle&&rotations.triangle.length)||(rotations.stick&&rotations.stick.length)) summary.push('Вы <b>устойчивы и предсказуемы</b> — это опора, если не превращается в ригидность.');
+
+    const attnAll = [];
+    if(!balanced) attnAll.push(...shapeDeep[dominant].attn.slice(0,2));
+    if(colorEntries.length){
+      const dm = colorDeep[colorEntries[0][0]];
+      if(dm) attnAll.push(dm.attn);
+    }
+    if(outlineTotal > 0){
+      let mainOutline = 'none';
+      if(outlines.thin > outlines[mainOutline]) mainOutline = 'thin';
+      if(outlines.thick > outlines[mainOutline]) mainOutline = 'thick';
+      attnAll.push(outlineDeep[mainOutline].attn);
+    }
+
+    html += `<div class="summary-box">
+      <h3>Коротко: что взять с собой</h3>
+      <ul>${summary.map(s=>`<li>${s}</li>`).join('')}</ul>
+      ${attnAll.length?`<p style="margin-top:10px"><b>Вопросы, которые стоит держать в голове:</b></p>
+      <ul>${attnAll.map(s=>`<li>${s}</li>`).join('')}</ul>`:''}
+    </div>`;
+
+    html += `<h3>Формула автопортрета</h3>
+      <p style="font-family:Arial,sans-serif;font-size:14px;line-height:2">
+      ${c.circle} × <span class="fig"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="#e74c3c"/></svg>круг</span> +
+      ${c.square} × <span class="fig"><svg viewBox="0 0 40 40"><rect x="5" y="5" width="30" height="30" rx="2" fill="#f39c12"/></svg>квадрат</span> +
+      ${c.triangle} × <span class="fig"><svg viewBox="0 0 40 40"><polygon points="20,4 36,34 4,34" fill="#2ecc71"/></svg>треугольник</span> +
+      ${c.stick} × <span class="fig"><svg viewBox="0 0 40 40"><line x1="6" y1="34" x2="34" y2="6" stroke="#3498db" stroke-width="5" stroke-linecap="round"/></svg>линия</span>
+      </p>`;
+
+    document.getElementById('profile').innerHTML = html;
+  }
+
+  function normalizeDeg(d){
+    d = d % 360;
+    if(d > 180) d -= 360;
+    if(d < -180) d += 360;
+    return d;
+  }
+  function hexToRgba(hex, a){
+    let h = hex.replace('#','');
+    if(h.length === 3) h = h.split('').map(x=>x+x).join('');
+    const r = parseInt(h.substring(0,2),16);
+    const g = parseInt(h.substring(2,4),16);
+    const b = parseInt(h.substring(4,6),16);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+
+  window.addEventListener('resize', () => {
+    canvas.querySelectorAll('.item').forEach(el => {
+      const maxX = canvas.clientWidth - el.offsetWidth;
+      const maxY = canvas.clientHeight - el.offsetHeight;
+      el.style.left = Math.min(parseFloat(el.style.left), Math.max(0,maxX)) + 'px';
+      el.style.top  = Math.min(parseFloat(el.style.top),  Math.max(0,maxY)) + 'px';
+    });
+  });
+})();
+</script>
+</body>
+</html>
